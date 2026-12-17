@@ -1,30 +1,10 @@
 import .terminal as terminal
+import .style as style
 
 fn number(value: int): string { ret "" + value }
 
-fn color_code(color: int, foreground: bool): string {
-    if (color < 0) {
-        if (foreground) { ret "39" }
-        ret "49"
-    }
-    if (color < 8) {
-        if (foreground) { ret number(30 + color) }
-        ret number(40 + color)
-    }
-    if (color < 16) {
-        if (foreground) { ret number(90 + color - 8) }
-        ret number(100 + color - 8)
-    }
-    if (foreground) { ret "38;5;" + number(color) }
-    ret "48;5;" + number(color)
-}
-
 fn style_code(foreground: int, background: int, attributes: int): string {
-    muts code = "\033[0"
-    if (attributes == 1) { code = code + ";1" }
-    code = code + ";" + color_code(foreground, true)
-    code = code + ";" + color_code(background, false) + "m"
-    ret code
+    ret style::sgr(foreground, background, attributes)
 }
 
 pub fn create(width: int, height: int): array {

@@ -35,3 +35,19 @@ pub fn read_utf8_char(first_byte: int, timeout_ms: int): string {
     ret curse_host_read_utf8_char(first_byte, timeout_ms)
 }
 pub fn now_ms(): int { ret curse_host_monotonic_ms() }
+
+// Mouse reporting (SGR 1006 encoding): clicks, drags and the wheel arrive as
+// "mouse" events. Written with write_frame so ordering with frames is preserved.
+pub fn enable_mouse(): bool {
+    ret write_frame(ESC + "[?1000h" + ESC + "[?1002h" + ESC + "[?1006h")
+}
+pub fn disable_mouse(): bool {
+    ret write_frame(ESC + "[?1006l" + ESC + "[?1002l" + ESC + "[?1000l")
+}
+pub fn set_title(p_text: string): bool {
+    ret write_frame(ESC + "]0;" + p_text + "\007")
+}
+pub fn cursor_visible(p_visible: bool): bool {
+    if (p_visible) { ret write_frame(ESC + "[?25h") }
+    ret write_frame(ESC + "[?25l")
+}

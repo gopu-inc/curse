@@ -1,60 +1,167 @@
 import curse
 
-muts count = [0]
-muts ticks = [0]
-lt spinner = ["◴", "◷", "◶", "◵"]
+// Curse Studio: a small task manager written entirely in Goscript.
+// Tabs, a scrollable list, text input, checkbox, progress bar, themes, mouse support.
 
-lt title = curse::label("╭─ CURSE  /  TERMINAL STUDIO ─────────────────────────────────╮")
-lt subtitle = curse::label("  Interface interactive Goscript  •  cible 120 FPS  •  UTF-8")
-lt counter = curse::label("  Compteur : 0")
-lt decrease = curse::button("−  Diminuer")
-lt increase = curse::button("+  Augmenter")
-lt reset = curse::button("↺  Réinitialiser")
-lt name = curse::input("Écris ton nom…")
-lt greet = curse::button("Dire bonjour")
-lt status = curse::label("  Prêt. Utilise Tab pour changer de contrôle.")
-lt footer = curse::label("  Entrée : activer  ·  Tab : naviguer  ·  q : quitter")
-lt pulse = curse::label("  ● En direct")
+muts titles = []
+muts done = []
+muts log_lines = []
+lt theme_names = ["dark", "light", "ocean", "terminal", "mono"]
+muts theme_index = [0]
 
-lt root = curse::column([
-    title,
-    subtitle,
-    counter,
-    curse::row([decrease, increase, reset]),
-    curse::row([name, greet]),
-    status,
-    footer,
-    pulse
-])
+fn display_items(): array {
+    muts shown = []
+    muts k = 0
+    while (k < titles.len()) {
+        if (done[k] == 1) { shown = shown.push("[x] " + titles[k]) }
+        else { shown = shown.push("[ ] " + titles[k]) }
+        k = k + 1
+    }
+    ret shown
+}
+
+fn count_done(): int {
+    muts total = 0
+    muts k = 0
+    while (k < titles.len()) {
+        total = total + done[k]
+        k = k + 1
+    }
+    ret total
+}
+
+fn note(message: string) {
+    log_lines = log_lines.push(message)
+    muts text_all = ""
+    muts first = log_lines.len() - 5
+    if (first < 0) { first = 0 }
+    muts k = first
+    while (k < log_lines.len()) {
+        if (text_all != "") { text_all = text_all + "\n" }
+        text_all = text_all + "• " + log_lines[k]
+        k = k + 1
+    }
+    curse::set_text("log", text_all)
+    curse::set_text("status", " " + message)
+}
+
+fn refresh() {
+    curse::set_items("tasks", display_items())
+    lt total = titles.len()
+    lt finished = count_done()
+    muts percent = 0
+    if (total > 0) { percent = finished * 100 / total }
+    curse::set_progress("progress", percent)
+    curse::set_text("stat_total", "  Tâches : " + total)
+    curse::set_text("stat_done", "  Terminées : " + finished + " (" + percent + " %)")
+}
+
+fn add_task() {
+    lt entered = curse::text_of("new_task")
+    if (entered == "") {
+        curse::set_text("status", " Écris d'abord une tâche.")
+        ret
+    }
+    titles = titles.push(entered)
+    done = done.push(0)
+    curse::set_text("new_task", "")
+    note("Ajoutée : " + entered)
+    refresh()
+}
+
+fn remove_where(only_done: bool) {
+    muts kept_titles = []
+    muts kept_done = []
+    muts removed = 0
+    muts k = 0
+    lt chosen = curse::selected("tasks")
+    while (k < titles.len()) {
+        muts drop = false
+        if (only_done) { drop = done[k] == 1 }
+        else { drop = k == chosen }
+        if (drop) { removed = removed + 1 }
+        else {
+            kept_titles = kept_titles.push(titles[k])
+            kept_done = kept_done.push(done[k])
+        }
+        k = k + 1
+    }
+    titles = kept_titles
+    done = kept_done
+    note("Supprimées : " + removed)
+    refresh()
+}
+
+fn toggle_selected() {
+    lt chosen = curse::selected("tasks")
+    if (chosen < 0 || chosen >= titles.len()) { ret }
+    done[chosen] = 1 - done[chosen]
+    note("Basculée : " + titles[chosen])
+    refresh()
+}
+
+fn next_theme() {
+    theme_index[0] = (theme_index[0] + 1) % 5
+    curse::use_theme(theme_names[theme_index[0]])
+    curse::request_redraw()
+    curse::set_text("theme_label", "Thème actuel : " + theme_names[theme_index[0]])
+}
 
 fn on_event(event, root): bool {
-    if (event[0] == "timeout") {
-        ticks[0] = (ticks[0] + 1) % 4
-        pulse[1] = "  " + spinner[ticks[0]] + " En direct  ·  cible 120 FPS"
+    if (event[0] == "start") {
+        curse::focus_id("new_task")
+        refresh()
+        curse::set_text("theme_label", "Thème actuel : " + theme_names[theme_index[0]])
         ret true
     }
-    if (event[0] != "key") { ret true }
-
-    lt key = event[1]
-    if (key == 113 && !curse::input_focused(root)) { ret false }
-    if ((key == 13 || key == 32) && !curse::input_focused(root)) {
-        if (curse::is_focused(decrease)) {
-            count[0] = count[0] - 1
-            status[1] = "  Compteur diminué."
-        } else if (curse::is_focused(increase)) {
-            count[0] = count[0] + 1
-            status[1] = "  Compteur augmenté."
-        } else if (curse::is_focused(reset)) {
-            count[0] = 0
-            status[1] = "  Compteur remis à zéro."
-        } else if (curse::is_focused(greet)) {
-            lt entered_name = curse::value(name)
-            if (entered_name == "") { status[1] = "  Saisis ton nom dans le champ." }
-            else { status[1] = "  Bonjour, " + entered_name + " !" }
-        }
-        counter[1] = "  Compteur : " + ("" + count[0])
+    if (event[0] == "key" && !curse::input_focused()) {
+        if (event[1] == 113) { ret false }
+        if (event[1] == 116) { next_theme() }
+    }
+    if (event[0] == "action") {
+        lt who = event[4]
+        if (who == "add" || who == "new_task") { add_task() }
+        if (who == "toggle" || who == "tasks") { toggle_selected() }
+        if (who == "delete") { remove_where(false) }
+        if (who == "clear") { remove_where(true) }
     }
     ret true
 }
+
+titles = ["Découvrir Curse", "Essayer la souris", "Changer de thème (t)"]
+done = [0, 0, 0]
+lt page_tasks = curse::column([
+    curse::row([
+        curse::flex(curse::id(curse::input("Nouvelle tâche… (Entrée pour ajouter)"), "new_task"), 1),
+        curse::fixed(curse::id(curse::button("Ajouter"), "add"), 11)
+    ]),
+    curse::flex(curse::box("Tâches · ↑↓ choisir, Entrée basculer", curse::id(curse::list([]), "tasks")), 1),
+    curse::row([
+        curse::id(curse::button("Basculer"), "toggle"),
+        curse::id(curse::button("Supprimer"), "delete"),
+        curse::id(curse::button("Vider terminées"), "clear")
+    ]),
+    curse::id(curse::progress(0), "progress")
+])
+
+lt page_stats = curse::column([
+    curse::id(curse::label("—"), "stat_total"),
+    curse::id(curse::label("—"), "stat_done"),
+    curse::separator(),
+    curse::flex(curse::box("Journal", curse::id(curse::paragraph("Aucune action pour l'instant."), "log")), 1)
+])
+
+lt page_about = curse::column([
+    curse::paragraph("Curse est un framework d'interface terminal écrit à 100 % en Goscript : widgets, événements, mise en page, rendu, souris et thèmes."),
+    curse::spacer(),
+    curse::label("t : changer de thème   ·   q : quitter   ·   Tab / clic : naviguer"),
+    curse::id(curse::label(""), "theme_label")
+])
+
+lt root = curse::column([
+    curse::id(curse::label("  CURSE STUDIO"), "title"),
+    curse::flex(curse::id(curse::tabs(["Tâches", "Statistiques", "À propos"], [page_tasks, page_stats, page_about]), "tabs"), 1),
+    curse::id(curse::label(" Prêt."), "status")
+])
 
 curse::run(root, on_event)

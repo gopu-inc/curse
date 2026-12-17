@@ -37,22 +37,30 @@ GOSCRIPT_SHARE_DIR=../goscript/lib ../goscript/build/bin/gd main.gjs
 ```goscript
 import curse
 
+lt root = curse::column([
+    curse::label("Carnet de notes"),
+    curse::id(curse::input("Titre"), "title"),
+    curse::id(curse::button("Enregistrer"), "save"),
+    curse::id(curse::label(""), "status"),
+    curse::label("Tab change le focus ; q quitte")
+])
+
 fn on_event(event, root): bool {
-    if (event[0] == "key" && event[1] == 113 && !curse::input_focused(root)) {
-        ret false
+    if (event[0] == "key" && event[1] == 113 && !curse::input_focused()) { ret false }
+    if (event[0] == "action" && event[4] == "save") {
+        curse::set_text("status", "Enregistré : " + curse::text_of("title"))
     }
     ret true
 }
 
-lt root = curse::column([
-    curse::label("Carnet de notes"),
-    curse::input("Titre"),
-    curse::button("Enregistrer"),
-    curse::label("Tab change le focus ; q quitte")
-])
-
 curse::run(root, on_event)
 ```
+
+Les widgets sont décrits par des tableaux imbriqués, compilés une fois par `run`,
+puis retrouvés **par identifiant** (`curse::id(widget, "nom")`). Goscript copie les
+tableaux par valeur : modifier la variable utilisée pour construire l’arbre ne
+modifie pas l’interface, d’où les fonctions `set_text`, `text_of`, `checked`,
+`selected`… qui agissent sur l’interface en cours d’exécution.
 
 L’exemple interactif complet avec boutons actifs, champ texte, compteur et
 message personnalisé est [`examples/complete.gjs`](../examples/complete.gjs).
@@ -80,8 +88,8 @@ est restauré lorsque la boucle se termine ou lorsqu’un callback ou rendu lèv
 une erreur. `q` n’est pas une touche de sortie réservée par Curse : l’exemple
 choisit de quitter avec `q` quand un champ de saisie n’a pas le focus. Ctrl+C
 produit directement un événement `quit` et arrête la boucle.
-La cadence par défaut est de 120 FPS. `curse::app::run_at(root, callback, fps)`
-permet de choisir une cadence de 1 à 240 FPS. Les caractères UTF-8 sont
+La cadence maximale par défaut est de 60 FPS (`curse::run_at(root, callback, fps)`
+permet 1 à 240) ; une image sans changement n’émet aucun octet. Les caractères UTF-8 sont
 assemblés avant leur insertion dans le champ de saisie.
 
 ## Alias courts à la racine
@@ -90,26 +98,19 @@ Ces fonctions sont disponibles comme `curse::nom(...)` après `import curse`.
 
 | Fonction | Module source | Description |
 |---|---|---|
-| `run(root, on_event)` | `app::run` | Lance l’application interactive. |
+| `run(root, on_event)` | `app::run` | Lance l’application interactive (moteur `ui`). |
 | `rect(left, top, width, height)` | `layout::rect` | Crée `[x, y, largeur, hauteur]`. |
 | `split_horizontal(area, first_width)` | `layout::split_horizontal` | Partage un rectangle gauche/droite. |
 | `split_vertical(area, first_height)` | `layout::split_vertical` | Partage un rectangle haut/bas. |
 | `center(area, width, height)` | `layout::center` | Centre une zone, limitée à `area`. |
 | `inset(area, top, right, bottom, left)` | `layout::inset` | Réduit une zone depuis ses bords. |
-| `label(text)` | `widgets::label` | Crée un texte. |
-| `button(text)` | `widgets::button` | Crée un bouton visuel focalisable. |
-| `input(placeholder)` | `widgets::input` | Crée un champ texte. |
-| `column(children)` | `widgets::column` | Empile les enfants verticalement. |
-| `row(children)` | `widgets::row` | Dispose les enfants horizontalement. |
-| `focus(widget, focused)` | `widgets::focus` | Définit l’état de focus d’un bouton ou champ. |
-| `is_focused(widget)` | `widgets::is_focused` | Dit si un bouton ou champ a le focus. |
-| `value(widget)` | `widgets::value` | Retourne la valeur d’un champ, sinon `""`. |
-| `input_focused(root)` | `widgets::input_focused` | Indique si un champ de l’arbre est focalisé. |
-| `focus_first(root)` | `widgets::focus_first` | Focalise le premier bouton/champ. |
-| `focus_next(root)` | `widgets::focus_next` | Passe au contrôle suivant, avec retour au premier. |
-| `handle_key(root, key_code)` | `widgets::handle_key` | Applique une touche aux contrôles. |
-| `handle_text(root, text)` | `widgets::handle_text` | Insère du texte dans le champ focalisé. |
-| `render(widget, buffer, x, y, width, height)` | `widgets::render` | Dessine un widget dans un buffer. |
+| `label`, `paragraph`, `button`, `input`, `checkbox`, `progress`, `separator`, `vseparator`, `spacer`, `list`, `tabs`, `box`, `pad`, `column`, `row` | `ui::*` | Constructeurs de widgets (voir ci-dessous). |
+| `id`, `fixed`, `flex`, `align`, `border`, `with_style`, `checked_by_default`, `with_value` | `ui::*` | Modifient un widget et le retournent. |
+| `set_text`, `text_of`, `set_progress`, `progress_of`, `set_checked`, `checked`, `set_items`, `item_count`, `item_at`, `selected`, `selected_text`, `set_selected`, `set_style` | `ui::*` | Lisent/modifient l’interface en cours, par identifiant. |
+| `focus_id`, `focused_id`, `is_focused(id)`, `input_focused()`, `focus_next()`, `focus_previous()` | `ui::*` | Focus. |
+| `request_redraw()`, `text_width(text)`, `wrap(text, width)` | `ui::*` | Utilitaires. |
+| `rgb`, `use_theme`, `bold`, `dim`, `italic`, `underline`, `reverse` | `style::*` | Couleurs, attributs et thèmes. |
+| `run_at(root, on_event, fps)`, `run_legacy(root, on_event)` | `app::*` | Cadence choisie ; ancien moteur. |
 | `poll(timeout_ms)` | `events::poll` | Attend un événement clavier ou terminal. |
 | `decode_byte(key_code, timeout_ms)` | `events::decode_byte` | Convertit un octet en événement. |
 
@@ -157,31 +158,48 @@ limites de son rectangle.
 
 ## Widgets et saisie
 
-Les constructeurs créent des tableaux de widgets. Compose l’arbre avant de
-passer sa racine à `run` :
+| Constructeur | Rôle | Touches / souris |
+|---|---|---|
+| `label(text)` | Une ligne de texte (`align` : 0 gauche, 1 centre, 2 droite). | |
+| `paragraph(text)` | Texte avec retour à la ligne automatique (`\n` force un saut). | |
+| `button(text)` | Bouton. Émet `["action", 0, 0, 0, id]`. | Entrée / Espace / clic |
+| `input(placeholder)` | Champ texte qui défile ; Entrée émet `["action", 13, 0, 0, id]`. | ←→ Home End Backspace Delete, Ctrl+U/K, clic |
+| `checkbox(text)` | Case à cocher. Émet `["change", 0 ou 1, 0, 0, id]`. | Entrée / Espace / clic |
+| `progress(percent)` | Barre de progression 0–100 (`set_progress`). | |
+| `list(items)` | Liste défilante avec barre de défilement. Déplacement : `["change", index, 0, 0, id]`, Entrée : `["action", index, 0, 0, id]`. | ↑↓ Home End PgUp PgDn, clic, molette |
+| `tabs(titles, pages)` | Onglets ; seule la page active est affichée. Émet `change`. | ←→ Home End, clic sur le titre |
+| `box(title, child)` | Cadre avec titre (`border` : 0 arrondi, 1 simple, 2 double, 3 épais) ; il s’illumine quand il contient le focus. | |
+| `pad(n, child)` | Marge de n cellules. | |
+| `separator()`, `vseparator()`, `spacer()` | Trait horizontal, trait vertical (largeur 1), espace vide. | |
+| `column(children)`, `row(children)` | Conteneurs. | |
+
+Tab / Maj+Tab changent le focus. Dimensions : dans une colonne, un enfant prend
+sa hauteur naturelle ; dans une ligne, les enfants se partagent la largeur à
+parts égales. `fixed(widget, n)` impose n cellules sur l’axe principal et
+`flex(widget, poids)` répartit l’espace restant selon le poids.
 
 ```goscript
-lt name = curse::input("Nom")
-lt save = curse::button("Sauver")
-lt form = curse::column([curse::label("Profil"), name, save])
+lt root = curse::column([
+    curse::label("Fichiers"),
+    curse::flex(curse::box("Liste", curse::id(curse::list(["a.gjs", "b.gjs"]), "files")), 1),
+    curse::row([
+        curse::flex(curse::id(curse::input("Rechercher…"), "query"), 1),
+        curse::fixed(curse::id(curse::button("OK"), "ok"), 8)
+    ]),
+    curse::id(curse::progress(40), "gauge")
+])
 ```
 
-Tab passe au contrôle focalisable suivant. Les champs proposent insertion,
-gauche/droite, Home/End, Backspace et Delete. `value(field)` retourne leur texte.
-Le bouton affiche le focus, mais l’application définit elle-même son action dans
-le callback `on_event`.
+Styles : `with_style(widget, fg, bg, attributs)` (ou `set_style(id, …)` à
+l’exécution) ; `-2` conserve la valeur du thème. Couleurs : `-1` défaut,
+`0..15` ANSI, `16..255` palette, `rgb(r, g, b)` 24 bits (repli automatique sur
+256 couleurs si `terminal_truecolor` est faux via `palette::set_truecolor`).
+Attributs (masque) : `bold` 1, `dim` 2, `italic` 4, `underline` 8, `reverse` 16.
+Thèmes : `use_theme("dark" | "light" | "ocean" | "terminal" | "mono")`.
 
-Fonctions disponibles sous `curse::widgets` :
-
-- `label(text)`, `button(text)`, `input(placeholder)`
-- `row(children)`, `column(children)`
-- `focus(widget, focused)`, `value(widget)`, `input_focused(root)`
-- `focus_first(root)`, `focus_next(root)`
-- `handle_key(root, key_code)`, `handle_text(root, text)`
-- `render(widget, buffer, x, y, width, height)`
-
-Le modèle de widget est actuellement basé sur des tableaux Goscript. Préfère les
-constructeurs et fonctions ci-dessus aux accès directs aux indices internes.
+Les anciens widgets en tableaux restent disponibles sous `curse::widgets` avec
+`curse::run_legacy`. Pour les performances et les pièges de Goscript, voir
+[PERFORMANCE.md](PERFORMANCE.md).
 
 ## Événements et callback
 
@@ -201,9 +219,14 @@ Types :
   pour permettre les animations ou mises à jour périodiques.
 - `"quit"` : Ctrl+C. La boucle s’arrête sans appeler le callback.
 - `"closed"` : l’entrée terminal est fermée. La boucle s’arrête également.
+- `"start"` : envoyé une fois, après le chargement de l’interface (initialiser focus, listes…).
+- `"mouse"` : `[mouse, bouton, x, y, genre]` ; genre `press`, `release`, `drag` ou `wheel` (bouton 64 haut / 65 bas).
+- `"action"` / `"change"` : produits par les widgets, voir le tableau ci-dessus (`event[4]` = identifiant).
+- `"unknown"` : séquence d’échappement non décodée.
 
 Codes spéciaux : haut `1001`, bas `1002`, droite `1003`, gauche `1004`, Home
-`1005`, End `1006`, Delete `1007`, Page Up `1008`, Page Down `1009`. Les touches
+`1005`, End `1006`, Delete `1007`, Page Up `1008`, Page Down `1009`, Maj+Tab
+`1010`, Insert `1011`, F1–F12 `1101`–`1112`. Les touches
 ASCII gardent leur code habituel (`q` vaut `113`). Chaque poll renvoie un nouveau
 tableau événement, que le callback peut conserver.
 
@@ -277,13 +300,13 @@ Les mêmes fonctions sont disponibles en raccourcis `curse::terminal_width()`,
 
 ## Limites connues
 
-- Les événements souris, les fenêtres défilantes, les contraintes de layout
-  flexibles, les styles riches et la gestion complète des graphèmes emoji ne sont
-  pas encore disponibles.
-- Le décodeur couvre les touches de navigation et les variantes CSI courantes ;
-  la prise en charge dépend aussi des séquences envoyées par le terminal.
+- Les modificateurs (Ctrl/Alt/Maj) des flèches ne sont pas distingués ; les
+  graphèmes emoji composés ne sont pas entièrement gérés.
+- Un seul focus par interface ; pas encore de fenêtres flottantes ni de
+  sélection de texte à la souris.
+- L’interpréteur Goscript est lent : le moteur ne repeint que ce qui change.
 
 ## Développement
 
 Depuis le dépôt Curse, `make test` lance les vérifications non interactives avec
-le Goscript local. L’exemple complet se trouve dans `examples/minimal.gjs`.
+le Goscript local. `make test-pty` joue Curse Studio dans un pseudo-terminal (nécessite `pyte`). Les exemples sont dans `examples/` et `main.gjs`.

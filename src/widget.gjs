@@ -158,17 +158,17 @@ fn edit_input(widget: array, key_code: int, text: string): array {
     if (key_code == 8 || key_code == 127) {
         if (cursor > 0) {
             lt start = previous_boundary(content, cursor)
-            content = gs_string_slice(content, "1", "" + start) + gs_string_slice(content, "" + (cursor + 1), "")
+            content = gs_string_slice(content, "1", "" + start) + gs_string_slice(content, "" + (cursor + 1), "999999999")
             cursor = start
         }
         ret [true, content, cursor]
     }
     if (key_code == 1007) {
-        if (cursor < length) { content = gs_string_slice(content, "1", "" + cursor) + gs_string_slice(content, "" + (next_boundary(content, cursor) + 1), "") }
+        if (cursor < length) { content = gs_string_slice(content, "1", "" + cursor) + gs_string_slice(content, "" + (next_boundary(content, cursor) + 1), "999999999") }
         ret [true, content, cursor]
     }
     if (text != "") {
-        content = gs_string_slice(content, "1", "" + cursor) + text + gs_string_slice(content, "" + (cursor + 1), "")
+        content = gs_string_slice(content, "1", "" + cursor) + text + gs_string_slice(content, "" + (cursor + 1), "999999999")
         cursor = cursor + text.len()
         ret [true, content, cursor]
     }
@@ -256,7 +256,7 @@ pub fn render(widget: array, buffer: array, x: int, y: int, width: int, height: 
             lt cursor = widget[4]
             if (cursor > input_length) { cursor = input_length }
             if (widget[1] == "") { cursor = 0 }
-            lt shown = "[" + gs_string_slice(text, "1", "" + cursor) + "|" + gs_string_slice(text, "" + (cursor + 1), "") + "]"
+            lt shown = "[" + gs_string_slice(text, "1", "" + cursor) + "|" + gs_string_slice(text, "" + (cursor + 1), "999999999") + "]"
             screen::put_text(buffer, x, y, shown, width, 6, -1, 0)
         } else {
             screen::put_text(buffer, x, y, "[" + text + "]", width, -1, -1, 0)
@@ -317,7 +317,7 @@ fn render_terminal_node(widget: array, x: int, y: int, width: int, height: int):
                 if (cursor > widget[1].len()) { cursor = widget[1].len() }
                 if (widget[1] == "") { cursor = 0 }
                 text = "[" + gs_string_slice(widget[1], "1", "" + cursor) + "|" +
-                       gs_string_slice(text, "" + (cursor + 1), "") + "]"
+                       gs_string_slice(text, "" + (cursor + 1), "999999999") + "]"
                 style = "\033[0;36m"
             } else { text = "[" + text + "]" }
         }
