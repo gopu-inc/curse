@@ -1,11 +1,16 @@
 import .src.app as app
-import .src.ui as ui
-import .src.style as palette
-import .src.event as events
-import .src.layout as layout
-import .src.screen as screen
-import .src.terminal as terminal
-import .src.widget as widgets
+import .src.ui.engine as engine
+import .src.core.style as palette
+import .src.core.event as events
+import .src.core.layout as layout
+import .src.legacy.screen as screen
+import .src.core.terminal as terminal
+import .src.legacy.widget as widgets
+import .src.ui.onglet as onglet
+import .src.ui.markdown as markdown_engine
+import .src.net.http as http
+import .src.net.json as json
+import .src.net.github as github
 
 // Short aliases for common functions; grouped modules expose the full API.
 // Parameters start with p_: Goscript leaks parameter names into the module scope.
@@ -30,65 +35,89 @@ pub fn inset(area: array, top: int, right: int, bottom: int, left: int): array {
 }
 
 // ---- Widgets (ui.gjs) ----
-pub fn label(p_text: string): array { ret ui::label(p_text) }
-pub fn paragraph(p_text: string): array { ret ui::paragraph(p_text) }
-pub fn button(p_text: string): array { ret ui::button(p_text) }
-pub fn input(p_hint: string): array { ret ui::input(p_hint) }
-pub fn checkbox(p_text: string): array { ret ui::checkbox(p_text) }
-pub fn progress(p_percent: int): array { ret ui::progress(p_percent) }
-pub fn separator(): array { ret ui::separator() }
-pub fn vseparator(): array { ret ui::vseparator() }
-pub fn spacer(): array { ret ui::spacer() }
-pub fn list(p_items: array): array { ret ui::list(p_items) }
-pub fn tabs(p_titles: array, p_pages: array): array { ret ui::tabs(p_titles, p_pages) }
-pub fn box(p_title: string, p_child: array): array { ret ui::box(p_title, p_child) }
-pub fn pad(p_amount: int, p_child: array): array { ret ui::pad(p_amount, p_child) }
-pub fn column(p_children: array): array { ret ui::column(p_children) }
-pub fn row(p_children: array): array { ret ui::row(p_children) }
+pub fn label(p_text: string): array { ret engine::label(p_text) }
+pub fn paragraph(p_text: string): array { ret engine::paragraph(p_text) }
+pub fn button(p_text: string): array { ret engine::button(p_text) }
+pub fn input(p_hint: string): array { ret engine::input(p_hint) }
+pub fn checkbox(p_text: string): array { ret engine::checkbox(p_text) }
+pub fn progress(p_percent: int): array { ret engine::progress(p_percent) }
+pub fn separator(): array { ret engine::separator() }
+pub fn vseparator(): array { ret engine::vseparator() }
+pub fn spacer(): array { ret engine::spacer() }
+pub fn list(p_items: array): array { ret engine::list(p_items) }
+pub fn tabs(p_titles: array, p_pages: array): array { ret engine::tabs(p_titles, p_pages) }
+pub fn box(p_title: string, p_child: array): array { ret engine::box(p_title, p_child) }
+pub fn pad(p_amount: int, p_child: array): array { ret engine::pad(p_amount, p_child) }
+pub fn column(p_children: array): array { ret engine::column(p_children) }
+pub fn row(p_children: array): array { ret engine::row(p_children) }
 
-pub fn id(p_widget: array, p_id: string): array { ret ui::id(p_widget, p_id) }
+pub fn id(p_widget: array, p_id: string): array { ret engine::id(p_widget, p_id) }
 pub fn with_style(p_widget: array, p_fg: int, p_bg: int, p_attributes: int): array {
-    ret ui::with_style(p_widget, p_fg, p_bg, p_attributes)
+    ret engine::with_style(p_widget, p_fg, p_bg, p_attributes)
 }
-pub fn fixed(p_widget: array, p_size: int): array { ret ui::fixed(p_widget, p_size) }
-pub fn flex(p_widget: array, p_weight: int): array { ret ui::flex(p_widget, p_weight) }
-pub fn align(p_widget: array, p_mode: int): array { ret ui::align(p_widget, p_mode) }
-pub fn border(p_widget: array, p_mode: int): array { ret ui::border(p_widget, p_mode) }
+pub fn fixed(p_widget: array, p_size: int): array { ret engine::fixed(p_widget, p_size) }
+pub fn flex(p_widget: array, p_weight: int): array { ret engine::flex(p_widget, p_weight) }
+pub fn align(p_widget: array, p_mode: int): array { ret engine::align(p_widget, p_mode) }
+pub fn border(p_widget: array, p_mode: int): array { ret engine::border(p_widget, p_mode) }
 pub fn checked_by_default(p_widget: array, p_checked: bool): array {
-    ret ui::checked_by_default(p_widget, p_checked)
+    ret engine::checked_by_default(p_widget, p_checked)
 }
-pub fn with_value(p_widget: array, p_value: string): array { ret ui::with_value(p_widget, p_value) }
+pub fn with_value(p_widget: array, p_value: string): array { ret engine::with_value(p_widget, p_value) }
+
+pub fn markdown(p_text: string): array { ret engine::markdown(p_text) }
+pub fn variant(p_widget: array, p_mode: int): array { ret engine::variant(p_widget, p_mode) }
+pub fn gradient(p_widget: array, p_from: int, p_to: int): array { ret engine::gradient(p_widget, p_from, p_to) }
+
+// Draws pending changes immediately (before a slow blocking call such as an HTTP request).
+pub fn redraw_now(): bool { ret app::redraw_now() }
 
 // ---- Reading and changing the running interface, by id ----
-pub fn exists(p_id: string): bool { ret ui::exists(p_id) }
-pub fn set_text(p_id: string, p_text: string) { ui::set_text(p_id, p_text) }
-pub fn text_of(p_id: string): string { ret ui::text_of(p_id) }
-pub fn set_progress(p_id: string, p_percent: int) { ui::set_progress(p_id, p_percent) }
-pub fn progress_of(p_id: string): int { ret ui::progress_of(p_id) }
-pub fn set_checked(p_id: string, p_checked: bool) { ui::set_checked(p_id, p_checked) }
-pub fn checked(p_id: string): bool { ret ui::checked(p_id) }
-pub fn set_items(p_id: string, p_items: array) { ui::set_items(p_id, p_items) }
-pub fn item_count(p_id: string): int { ret ui::item_count(p_id) }
-pub fn item_at(p_id: string, p_index: int): string { ret ui::item_at(p_id, p_index) }
-pub fn selected(p_id: string): int { ret ui::selected(p_id) }
-pub fn selected_text(p_id: string): string { ret ui::selected_text(p_id) }
-pub fn set_selected(p_id: string, p_index: int) { ui::set_selected(p_id, p_index) }
+pub fn exists(p_id: string): bool { ret engine::exists(p_id) }
+pub fn set_text(p_id: string, p_text: string) { engine::set_text(p_id, p_text) }
+pub fn text_of(p_id: string): string { ret engine::text_of(p_id) }
+pub fn set_progress(p_id: string, p_percent: int) { engine::set_progress(p_id, p_percent) }
+pub fn progress_of(p_id: string): int { ret engine::progress_of(p_id) }
+pub fn set_checked(p_id: string, p_checked: bool) { engine::set_checked(p_id, p_checked) }
+pub fn checked(p_id: string): bool { ret engine::checked(p_id) }
+pub fn set_items(p_id: string, p_items: array) { engine::set_items(p_id, p_items) }
+pub fn set_item(p_id: string, p_index: int, p_text: string) { engine::set_item(p_id, p_index, p_text) }
+pub fn item_count(p_id: string): int { ret engine::item_count(p_id) }
+pub fn item_at(p_id: string, p_index: int): string { ret engine::item_at(p_id, p_index) }
+pub fn selected(p_id: string): int { ret engine::selected(p_id) }
+pub fn selected_text(p_id: string): string { ret engine::selected_text(p_id) }
+pub fn set_selected(p_id: string, p_index: int) { engine::set_selected(p_id, p_index) }
 pub fn set_style(p_id: string, p_fg: int, p_bg: int, p_attributes: int) {
-    ui::set_style(p_id, p_fg, p_bg, p_attributes)
+    engine::set_style(p_id, p_fg, p_bg, p_attributes)
 }
-pub fn focus_id(p_id: string): bool { ret ui::focus_id(p_id) }
-pub fn focused_id(): string { ret ui::focused_id() }
-pub fn is_focused(p_id: string): bool { ret ui::is_focused(p_id) }
-pub fn input_focused(): bool { ret ui::input_focused() }
-pub fn focus_next(): bool { ret ui::focus_next() }
-pub fn focus_previous(): bool { ret ui::focus_previous() }
-pub fn request_redraw() { ui::request_redraw() }
-pub fn text_width(p_text: string): int { ret ui::text_width(p_text) }
-pub fn wrap(p_text: string, p_width: int): array { ret ui::wrap(p_text, p_width) }
+pub fn focus_id(p_id: string): bool { ret engine::focus_id(p_id) }
+pub fn focused_id(): string { ret engine::focused_id() }
+pub fn is_focused(p_id: string): bool { ret engine::is_focused(p_id) }
+pub fn input_focused(): bool { ret engine::input_focused() }
+pub fn focus_next(): bool { ret engine::focus_next() }
+pub fn focus_previous(): bool { ret engine::focus_previous() }
+pub fn request_redraw() { engine::request_redraw() }
+pub fn text_width(p_text: string): int { ret engine::text_width(p_text) }
+pub fn wrap(p_text: string, p_width: int): array { ret engine::wrap(p_text, p_width) }
 
 // ---- Styles ----
 pub fn rgb(p_red: int, p_green: int, p_blue: int): int { ret palette::rgb(p_red, p_green, p_blue) }
 pub fn use_theme(p_name: string): bool { ret palette::use_theme(p_name) }
+pub fn theme_names(): array { ret palette::theme_names() }
+pub fn current_theme(): string { ret palette::current_theme() }
+pub fn define_theme(p_name: string, p_accent: int, p_on_accent: int, p_muted: int, p_border: int,
+                    p_success: int, p_warning: int, p_danger: int, p_text: int) {
+    palette::define_theme(p_name, p_accent, p_on_accent, p_muted, p_border, p_success, p_warning, p_danger, p_text)
+}
+pub fn hex(p_text: string): int { ret palette::hex(p_text) }
+pub fn color(p_name: string): int { ret palette::named(p_name) }
+pub fn mix(p_first: int, p_second: int, p_percent: int): int { ret palette::mix(p_first, p_second, p_percent) }
+pub fn lighten(p_color: int, p_percent: int): int { ret palette::lighten(p_color, p_percent) }
+pub fn darken(p_color: int, p_percent: int): int { ret palette::darken(p_color, p_percent) }
+pub fn contrast(p_background: int): int { ret palette::contrast(p_background) }
+pub fn set_minimum_size(p_width: int, p_height: int) { engine::set_minimum_size(p_width, p_height) }
+pub fn widget_class(p_kind: string): string { ret engine::class_of(p_kind) }
+pub fn widget_kinds(p_class: string): array { ret engine::kinds_of(p_class) }
+pub fn problems(): array { ret engine::problems() }
 pub fn bold(): int { ret palette::bold() }
 pub fn dim(): int { ret palette::dim() }
 pub fn italic(): int { ret palette::italic() }

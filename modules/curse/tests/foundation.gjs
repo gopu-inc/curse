@@ -1,7 +1,7 @@
-import .layout as layout
-import .widget as widgets
-import .event as events
-import .screen as screen
+import .src.core.layout as layout
+import .src.legacy.widget as widgets
+import .src.core.event as events
+import .src.legacy.screen as screen
 
 muts failed = false
 
