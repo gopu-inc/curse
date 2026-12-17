@@ -6,7 +6,6 @@ import curse
 muts titles = []
 muts done = []
 muts log_lines = []
-lt theme_names = ["dark", "light", "ocean", "terminal", "mono"]
 muts theme_index = [0]
 
 fn display_items(): array {
@@ -101,17 +100,18 @@ fn toggle_selected() {
 }
 
 fn next_theme() {
-    theme_index[0] = (theme_index[0] + 1) % 5
-    curse::use_theme(theme_names[theme_index[0]])
+    lt available = curse::theme_names()
+    theme_index[0] = (theme_index[0] + 1) % available.len()
+    curse::use_theme(available[theme_index[0]])
     curse::request_redraw()
-    curse::set_text("theme_label", "Thème actuel : " + theme_names[theme_index[0]])
+    curse::set_text("theme_label", " Thème actuel : " + curse::current_theme())
 }
 
 fn on_event(event, root): bool {
     if (event[0] == "start") {
         curse::focus_id("new_task")
         refresh()
-        curse::set_text("theme_label", "Thème actuel : " + theme_names[theme_index[0]])
+        curse::set_text("theme_label", " Thème actuel : " + curse::current_theme())
         ret true
     }
     if (event[0] == "key" && !curse::input_focused()) {
@@ -151,10 +151,10 @@ lt page_stats = curse::column([
     curse::flex(curse::box("Journal", curse::id(curse::paragraph("Aucune action pour l'instant."), "log")), 1)
 ])
 
+lt about_text = "# Curse\n\nFramework d'**interface terminal** écrit à 100 % en *Goscript*.\n\n## Ce qui est inclus\n\n- widgets : `label`, `input`, `list`, `tabs`, `markdown`…\n- événements clavier et **souris**\n- couleurs 24 bits et **10 thèmes**\n- réseau : `curse::http`, `curse::json`, `curse::github`\n\n## Raccourcis\n\n| Touche | Action |\n|---|---|\n| t | changer de thème |\n| Tab | naviguer |\n| q | quitter |\n\nEssaie aussi `examples/ghcurse.gjs` : GitHub dans le terminal."
+
 lt page_about = curse::column([
-    curse::paragraph("Curse est un framework d'interface terminal écrit à 100 % en Goscript : widgets, événements, mise en page, rendu, souris et thèmes."),
-    curse::spacer(),
-    curse::label("t : changer de thème   ·   q : quitter   ·   Tab / clic : naviguer"),
+    curse::flex(curse::id(curse::markdown(about_text), "about"), 1),
     curse::id(curse::label(""), "theme_label")
 ])
 

@@ -11,9 +11,10 @@
 // may share the name of a function or import alias of the module (Goscript
 // does not scope those names properly), hence the odd local names below.
 
-import .terminal as terminal
-import .screen as screen
-import .style as palette
+import ..core.terminal as terminal
+import ..core.text as screen
+import ..core.style as palette
+import .markdown as mdrender
 
 // ---- Widget description -------------------------------------------------
 // Every constructor returns a 14-slot array:
@@ -36,6 +37,8 @@ pub fn spacer(): array { ret make_widget("spacer", "", "", 0, 0, 0, [], []) }
 pub fn list(p_items: array): array { ret make_widget("list", "", "", 0, 0, 0, [], p_items) }
 pub fn column(p_children: array): array { ret make_widget("column", "", "", 0, 0, 0, p_children, []) }
 pub fn row(p_children: array): array { ret make_widget("row", "", "", 0, 0, 0, p_children, []) }
+// Scrollable Markdown viewer (see markdown.gjs for the supported syntax).
+pub fn markdown(p_text: string): array { ret make_widget("markdown", p_text, "", 0, 0, 0, [], []) }
 pub fn tabs(p_titles: array, p_pages: array): array {
     ret make_widget("tabs", "", "", 0, 0, 0, p_pages, p_titles)
 }
@@ -92,6 +95,20 @@ pub fn border(p_widget: array, p_mode: int): array {
     made[5] = p_mode
     ret made
 }
+// Look of a tabs widget: 0 classic, 1 boxed, 2 pills, 3 sidebar (titles on the left), 4 steps.
+pub fn variant(p_widget: array, p_mode: int): array {
+    muts made = p_widget
+    made[5] = p_mode
+    ret made
+}
+// Colour gradient for a progress bar, from p_from (empty end) to p_to (full end).
+pub fn gradient(p_widget: array, p_from: int, p_to: int): array {
+    muts made = p_widget
+    made[5] = 1
+    made[8] = p_from
+    made[9] = p_to
+    ret made
+}
 pub fn checked_by_default(p_widget: array, p_checked: bool): array {
     muts made = p_widget
     if (p_checked) { made[3] = 1 } else { made[3] = 0 }
@@ -142,6 +159,12 @@ muts screen_h = 0
 muts dirty = true
 muts force_clear = true
 
+// Problems found while compiling the tree (unknown kinds, duplicate ids).
+muts problem_list = []
+muts minimum_w = 20
+muts minimum_h = 5
+muts was_too_small = false
+
 muts out_kind = []
 muts out_arg = []
 muts out_id = []
@@ -183,6 +206,33 @@ fn reset_arena() {
     out_arg = []
     out_id = []
     out_head = 0
+    problem_list = []
+}
+
+// Item storage is append-only; when the pool is mostly dead ranges (lists replaced many
+// times, markdown re-rendered on resize), rebuild it from the live ranges.
+fn compact_pool() {
+    muts live = 0
+    muts k = 0
+    while (k < node_count) {
+        live = live + n_item_count[k]
+        k = k + 1
+    }
+    if (item_pool.len() <= 3 * live + 1000) { ret }
+    muts fresh = []
+    muts node_at = 0
+    while (node_at < node_count) {
+        lt old_start = n_item_start[node_at]
+        lt old_count = n_item_count[node_at]
+        n_item_start[node_at] = fresh.len()
+        muts j = 0
+        while (j < old_count) {
+            fresh = fresh.push(item_pool[old_start + j])
+            j = j + 1
+        }
+        node_at = node_at + 1
+    }
+    item_pool = fresh
 }
 
 fn store_items(p_node: int, p_items: array) {
@@ -195,6 +245,7 @@ fn store_items(p_node: int, p_items: array) {
         }
         ret
     }
+    if (item_pool.len() > 4000) { compact_pool() }
     n_item_start[p_node] = item_pool.len()
     n_item_count[p_node] = count
     muts k2 = 0
@@ -241,6 +292,12 @@ fn add_node(p_parent: int, p_widget: array): int {
         if (kind_name == "column" || kind_name == "row") { kids = p_widget[1] }
         else if (kind_name == "input") { hint_text = p_widget[2] }
         else { caption = p_widget[1] }
+    }
+    if (class_of(kind_name) == "unknown") {
+        problem_list = problem_list.push("unknown widget kind '" + kind_name + "'")
+    }
+    if (widget_id != "" && id_taken(widget_id, index)) {
+        problem_list = problem_list.push("duplicate id '" + widget_id + "'")
     }
     n_kind = n_kind.push(kind_name)
     n_id = n_id.push(widget_id)
@@ -294,6 +351,18 @@ pub fn load(p_root: array) {
 
 pub fn node_total(): int { ret node_count }
 
+// What is wrong with the loaded tree; an empty array means it is valid.
+pub fn problems(): array { ret problem_list }
+
+fn id_taken(p_id: string, p_limit: int): bool {
+    muts k = 0
+    while (k < p_limit) {
+        if (n_id[k] == p_id) { ret true }
+        k = k + 1
+    }
+    ret false
+}
+
 pub fn find(p_id: string): int {
     if (p_id == "") { ret -1 }
     muts k = 0
@@ -304,12 +373,30 @@ pub fn find(p_id: string): int {
     ret -1
 }
 
-fn is_container(p_kind: string): bool {
-    ret p_kind == "column" || p_kind == "row" || p_kind == "box" || p_kind == "pad" || p_kind == "tabs"
+// Every widget belongs to one class:
+//   container  holds other widgets and lays them out   column row box pad tabs
+//   control    takes the focus and reacts to input    button input checkbox list markdown
+//   display    only shows something                    label paragraph progress separator spacer
+// (tabs is a container whose header is also focusable.) Anything else is "unknown".
+pub fn class_of(p_kind: string): string {
+    if (p_kind == "column" || p_kind == "row" || p_kind == "box" || p_kind == "pad" || p_kind == "tabs") { ret "container" }
+    if (p_kind == "button" || p_kind == "input" || p_kind == "checkbox" || p_kind == "list" || p_kind == "markdown") { ret "control" }
+    if (p_kind == "label" || p_kind == "paragraph" || p_kind == "progress" || p_kind == "separator" || p_kind == "spacer") { ret "display" }
+    ret "unknown"
 }
 
+// All widget kinds of a class, for documentation and tests.
+pub fn kinds_of(p_class: string): array {
+    if (p_class == "container") { ret ["column", "row", "box", "pad", "tabs"] }
+    if (p_class == "control") { ret ["button", "input", "checkbox", "list", "markdown"] }
+    if (p_class == "display") { ret ["label", "paragraph", "progress", "separator", "spacer"] }
+    ret []
+}
+
+fn is_container(p_kind: string): bool { ret class_of(p_kind) == "container" }
+
 fn is_focusable(p_kind: string): bool {
-    ret p_kind == "button" || p_kind == "input" || p_kind == "checkbox" || p_kind == "list" || p_kind == "tabs"
+    ret class_of(p_kind) == "control" || p_kind == "tabs"
 }
 
 // Tabs only show their active page; every other container shows all children.
@@ -431,6 +518,48 @@ fn paragraph_height(p_node: int, p_width: int): int {
     ret n_wrap_count[p_node]
 }
 
+// ---- Tabs helpers ---------------------------------------------------------------
+
+fn tab_title(p_node: int, p_index: int): string {
+    ret item_pool[n_item_start[p_node] + p_index]
+}
+
+// Steps (variant 4) are numbered; other variants show the title as is.
+fn tab_label(p_node: int, p_index: int): string {
+    if (n_flag[p_node] == 4) { ret num(p_index + 1) + " " + tab_title(p_node, p_index) }
+    ret tab_title(p_node, p_index)
+}
+
+// Width of the title column of a sidebar (variant 3), between 10 and a third of the width.
+fn sidebar_width(p_node: int, p_total: int): int {
+    muts widest = 0
+    muts t = 0
+    lt total = n_item_count[p_node]
+    while (t < total) {
+        lt cells = text_width(tab_title(p_node, t)) + 4
+        if (cells > widest) { widest = cells }
+        t = t + 1
+    }
+    lt cap = p_total / 3
+    if (widest > cap) { widest = cap }
+    if (widest < 10) { widest = 10 }
+    if (widest > p_total - 2) { widest = p_total - 2 }
+    if (widest < 1) { widest = 1 }
+    ret widest
+}
+
+// ---- Markdown --------------------------------------------------------------------
+
+// Renders the source for this width and theme (cached) into the item pool.
+fn ensure_markdown(p_node: int, p_width: int) {
+    muts content_w = p_width - 1
+    if (content_w < 8) { content_w = 8 }
+    lt key = num(content_w) + ":" + palette::current_theme() + ":" + num(n_flag[p_node]) + ":" + num(n_text[p_node].len())
+    if (n_wrap_sig[p_node] == key) { ret }
+    n_wrap_sig[p_node] = key
+    store_items(p_node, mdrender::render(n_text[p_node], content_w))
+}
+
 // ---- Layout ---------------------------------------------------------------
 
 fn natural_height(p_node: int, p_width: int): int {
@@ -441,6 +570,11 @@ fn natural_height(p_node: int, p_width: int): int {
         if (shown > 6) { shown = 6 }
         if (shown < 1) { shown = 1 }
         ret shown
+    }
+    if (kind_name == "markdown") {
+        ensure_markdown(p_node, p_width)
+        if (n_item_count[p_node] < 1) { ret 1 }
+        ret n_item_count[p_node]
     }
     if (kind_name == "column") { ret stack_height(p_node, p_width) }
     if (kind_name == "row") {
@@ -463,6 +597,10 @@ fn natural_height(p_node: int, p_width: int): int {
             if (pos == n_a[p_node]) { page_height = child_height(c2, p_width) }
             pos = pos + 1
             c2 = n_next[c2]
+        }
+        if (n_flag[p_node] == 3) {
+            if (n_item_count[p_node] > page_height) { ret n_item_count[p_node] }
+            ret page_height
         }
         ret 1 + page_height
     }
@@ -588,12 +726,37 @@ fn layout_node(p_node: int, p_x: int, p_y: int, p_w: int, p_h: int) {
     lt kind_name = n_kind[p_node]
     if (kind_name == "column") { layout_stack(p_node, p_x, p_y, p_w, p_h, true) }
     if (kind_name == "row") { layout_stack(p_node, p_x, p_y, p_w, p_h, false) }
-    if (kind_name == "box") { layout_stack(p_node, p_x + 1, p_y + 1, p_w - 2, p_h - 2, true) }
+    if (kind_name == "box") { layout_single(p_node, p_x + 1, p_y + 1, p_w - 2, p_h - 2) }
     if (kind_name == "pad") {
         lt gap = n_a[p_node]
-        layout_stack(p_node, p_x + gap, p_y + gap, p_w - 2 * gap, p_h - 2 * gap, true)
+        layout_single(p_node, p_x + gap, p_y + gap, p_w - 2 * gap, p_h - 2 * gap)
     }
-    if (kind_name == "tabs") { layout_stack(p_node, p_x, p_y + 1, p_w, p_h - 1, true) }
+    if (kind_name == "tabs") {
+        if (n_flag[p_node] == 3) {
+            lt side = sidebar_width(p_node, p_w)
+            layout_pages(p_node, p_x + side + 1, p_y, p_w - side - 1, p_h)
+        } else {
+            layout_pages(p_node, p_x, p_y + 1, p_w, p_h - 1)
+        }
+    }
+}
+
+// A box or pad with one child gives it the whole inner area; several children are stacked.
+fn layout_single(p_node: int, p_x: int, p_y: int, p_w: int, p_h: int) {
+    if (n_nchild[p_node] == 1) { layout_node(n_first[p_node], p_x, p_y, p_w, p_h) }
+    else { layout_stack(p_node, p_x, p_y, p_w, p_h, true) }
+}
+
+// The active tab page fills the page area; the other pages are hidden.
+fn layout_pages(p_node: int, p_x: int, p_y: int, p_w: int, p_h: int) {
+    muts position = 0
+    muts c = n_first[p_node]
+    while (c >= 0) {
+        if (position == n_a[p_node]) { layout_node(c, p_x, p_y, p_w, p_h) }
+        else { hide_subtree(c) }
+        position = position + 1
+        c = n_next[c]
+    }
 }
 
 // Computes the rectangle of every widget for a screen of this size.
@@ -827,7 +990,7 @@ fn paint_progress(p_node: int): string {
     muts pct = n_a[p_node]
     if (pct < 0) { pct = 0 }
     if (pct > 100) { pct = 100 }
-    lt sig = base_sig(p_node) + "|" + num(pct) + "|" + n_text[p_node] + "|" + style_sig(p_node)
+    lt sig = base_sig(p_node) + "|" + num(pct) + "|" + n_text[p_node] + "|" + style_sig(p_node) + "|" + num(n_flag[p_node])
     if (n_sig[p_node] == sig) { ret "" }
     n_sig[p_node] = sig
     lt width_all = n_w[p_node]
@@ -850,10 +1013,21 @@ fn paint_progress(p_node: int): string {
         lt filled = bar_w * pct / 100
         muts bar_color = tc(0)
         if (pct >= 100) { bar_color = tc(4) }
-        lt on_seq = palette::sgr(eff_fg(p_node, bar_color), eff_bg(p_node, -1), 0)
         lt off_seq = palette::sgr(tc(3), -1, 0)
-        body = on_seq + repeat_glyph("█", filled) + off_seq + repeat_glyph("░", bar_w - filled) +
-               RESET + " " + pct_text
+        muts on_part = ""
+        if (n_flag[p_node] == 1) {
+            // Gradient: every filled cell is a blend between the two colours.
+            muts cell_at = 0
+            while (cell_at < filled) {
+                muts position = 0
+                if (bar_w > 1) { position = cell_at * 100 / (bar_w - 1) }
+                on_part = on_part + palette::sgr(palette::mix(n_fg[p_node], n_bg[p_node], position), -1, 0) + "█"
+                cell_at = cell_at + 1
+            }
+        } else {
+            on_part = palette::sgr(eff_fg(p_node, bar_color), -1, 0) + repeat_glyph("█", filled)
+        }
+        body = on_part + off_seq + repeat_glyph("░", bar_w - filled) + RESET + " " + pct_text
     }
     lt head = style_seq(p_node, tc(7), -1, 0)
     ret goto(n_x[p_node], n_y[p_node]) + head + label_part + RESET + body +
@@ -951,27 +1125,44 @@ fn paint_list(p_node: int): string {
     ret out
 }
 
-fn tab_title(p_node: int, p_index: int): string {
-    ret item_pool[n_item_start[p_node] + p_index]
-}
-
+// Header of every tabs variant. Sidebar (3) paints its own column of titles.
 fn tab_header(p_node: int): string {
     lt focused = focus_node == p_node
+    lt mode = n_flag[p_node]
+    lt total = n_item_count[p_node]
+    if (mode == 3) { ret sidebar_header(p_node, focused) }
     muts out = goto(n_x[p_node], n_y[p_node])
     muts used = 0
     muts t = 0
-    lt total = n_item_count[p_node]
     while (t < total && used < n_w[p_node]) {
+        lt active = t == n_a[p_node]
         muts seq = palette::sgr(tc(2), -1, 0)
-        if (t == n_a[p_node]) {
-            if (focused) { seq = palette::sgr(tc(1), tc(0), 1) }
-            else { seq = palette::sgr(tc(0), -1, 9) }
+        muts left_mark = " "
+        muts right_mark = " "
+        if (mode == 0) {
+            if (active) {
+                if (focused) { seq = palette::sgr(tc(1), tc(0), 1) } else { seq = palette::sgr(tc(0), -1, 9) }
+            }
+        } else if (mode == 1) {
+            if (active) {
+                seq = palette::sgr(tc(0), -1, 1)
+                if (focused) { seq = palette::sgr(tc(1), tc(0), 1) }
+                left_mark = "["
+                right_mark = "]"
+            }
+        } else if (mode == 2) {
+            if (active) { seq = palette::sgr(tc(1), tc(0), 1) } else { seq = palette::sgr(tc(7), -1, 0) }
+        } else {
+            if (t < n_a[p_node]) { seq = palette::sgr(tc(4), -1, 0) }
+            if (active) { seq = palette::sgr(tc(0), -1, 1) }
         }
-        lt fitted = screen::fit_text(" " + tab_title(p_node, t) + " ", n_w[p_node] - used)
+        lt fitted = screen::fit_text(left_mark + tab_label(p_node, t) + right_mark, n_w[p_node] - used)
         out = out + seq + fitted[0] + RESET
         used = used + fitted[1]
         if (t < total - 1 && used < n_w[p_node]) {
-            out = out + palette::sgr(tc(3), -1, 0) + "│" + RESET
+            if (mode == 0) { out = out + palette::sgr(tc(3), -1, 0) + "│" + RESET }
+            else if (mode == 4) { out = out + palette::sgr(tc(3), -1, 0) + "›" + RESET }
+            else { out = out + " " }
             used = used + 1
         }
         t = t + 1
@@ -979,18 +1170,88 @@ fn tab_header(p_node: int): string {
     ret out + spaces(n_w[p_node] - used)
 }
 
-// Column where tab t starts, and its width (title + 2 padding cells).
+fn sidebar_header(p_node: int, p_focused: bool): string {
+    lt side = sidebar_width(p_node, n_w[p_node])
+    lt total = n_item_count[p_node]
+    muts out = ""
+    muts r = 0
+    while (r < n_h[p_node]) {
+        muts cell = spaces(side)
+        if (r < total) {
+            lt active = r == n_a[p_node]
+            muts seq = palette::sgr(tc(7), -1, 0)
+            muts marker = "  "
+            if (active) {
+                marker = "▌ "
+                if (p_focused) { seq = palette::sgr(tc(1), tc(0), 1) } else { seq = palette::sgr(tc(0), -1, 1) }
+            }
+            lt fitted = screen::fit_text(marker + tab_title(p_node, r), side)
+            cell = seq + fitted[0] + spaces(side - fitted[1]) + RESET
+        }
+        out = out + goto(n_x[p_node], n_y[p_node] + r) + cell + palette::sgr(tc(3), -1, 0) + "│" + RESET
+        r = r + 1
+    }
+    ret out
+}
+
+// Index of the tab under a header column (top variants), or -1.
 fn tab_at_column(p_node: int, p_column: int): int {
     muts used = 0
     muts t = 0
     lt total = n_item_count[p_node]
     while (t < total) {
-        lt cells = text_width(tab_title(p_node, t)) + 2
+        lt cells = text_width(tab_label(p_node, t)) + 2
         if (p_column >= used && p_column < used + cells) { ret t }
         used = used + cells + 1
         t = t + 1
     }
     ret -1
+}
+
+fn adjust_markdown(p_node: int) {
+    ensure_markdown(p_node, n_w[p_node])
+    muts top_row = n_a[p_node]
+    lt count = n_item_count[p_node]
+    if (top_row > count - n_h[p_node]) { top_row = count - n_h[p_node] }
+    if (top_row < 0) { top_row = 0 }
+    n_a[p_node] = top_row
+}
+
+fn paint_markdown(p_node: int): string {
+    adjust_markdown(p_node)
+    lt focused = focus_node == p_node
+    muts mark = "0"
+    if (focused) { mark = "1" }
+    lt sig = base_sig(p_node) + "|" + num(n_a[p_node]) + "|" + mark + "|" + n_wrap_sig[p_node] + "|" +
+             num(n_item_count[p_node]) + "|" + num(n_text[p_node].len())
+    if (n_sig[p_node] == sig) { ret "" }
+    n_sig[p_node] = sig
+    lt count = n_item_count[p_node]
+    lt rows_visible = n_h[p_node]
+    lt content_w = n_w[p_node] - 1
+    muts thumb = -1
+    if (count > rows_visible) {
+        muts span = count - rows_visible
+        if (span < 1) { span = 1 }
+        thumb = n_a[p_node] * (rows_visible - 1) / span
+    }
+    muts bar_color = tc(3)
+    if (focused) { bar_color = tc(0) }
+    muts out = ""
+    muts r = 0
+    while (r < rows_visible) {
+        lt index = n_a[p_node] + r
+        muts line_text = ""
+        if (index < count) { line_text = item_pool[n_item_start[p_node] + index] }
+        // ESC [ n X erases n cells without moving the cursor: clears the row, then draws it.
+        out = out + goto(n_x[p_node], n_y[p_node] + r) + RESET + "\033[" + num(content_w) + "X" + line_text + RESET
+        out = out + goto(n_x[p_node] + content_w, n_y[p_node] + r)
+        if (thumb == r) { out = out + palette::sgr(bar_color, -1, 0) + "┃" + RESET }
+        else if (count > rows_visible) { out = out + palette::sgr(tc(3), -1, 0) + "│" + RESET }
+        else { out = out + " " }
+        r = r + 1
+    }
+    ret out
 }
 
 fn rects_sig(p_node: int): string {
@@ -1050,7 +1311,7 @@ fn extra_sig(p_node: int): string {
     if (contains_focus(p_node)) { mark = "1" }
     if (kind_name == "box") { ret n_text[p_node] + "|" + num(n_flag[p_node]) + "|" + mark + "|" + style_sig(p_node) }
     if (kind_name == "tabs") {
-        ret num(n_a[p_node]) + "|" + mark + "|" + num(n_item_count[p_node]) + "|" + num(n_wrap_count[p_node])
+        ret num(n_a[p_node]) + "|" + mark + "|" + num(n_item_count[p_node]) + "|" + num(n_wrap_count[p_node]) + "|" + num(n_flag[p_node])
     }
     ret ""
 }
@@ -1100,6 +1361,7 @@ fn paint_node(p_node: int): string {
     if (kind_name == "progress") { ret paint_progress(p_node) }
     if (kind_name == "separator") { ret paint_separator(p_node) }
     if (kind_name == "list") { ret paint_list(p_node) }
+    if (kind_name == "markdown") { ret paint_markdown(p_node) }
     if (kind_name == "spacer") { ret paint_spacer(p_node) }
     ret ""
 }
@@ -1293,10 +1555,18 @@ fn switch_tab(p_node: int, p_target: int) {
     if (wanted != n_a[p_node]) {
         n_a[p_node] = wanted
         n_wrap_count[p_node] = n_wrap_count[p_node] + 1
-        // The focused widget may have been on the page that is now hidden.
-        focus_node = p_node
+        // A focused widget on the page that just got hidden is handled by fix_focus().
         push_event("change", wanted, n_id[p_node])
     }
+}
+
+// Scrolls a markdown view to a first visible line (clamped when painting).
+fn scroll_view(p_node: int, p_line: int) {
+    muts wanted = p_line
+    lt limit = n_item_count[p_node] - n_h[p_node]
+    if (wanted > limit) { wanted = limit }
+    if (wanted < 0) { wanted = 0 }
+    n_a[p_node] = wanted
 }
 
 fn toggle_checkbox(p_node: int) {
@@ -1347,10 +1617,27 @@ pub fn handle_key(p_code: int, p_text: string) {
         ret
     }
     if (kind_name == "tabs") {
-        if (p_code == 1004) { switch_tab(focus_node, n_a[focus_node] - 1) }
-        if (p_code == 1003) { switch_tab(focus_node, n_a[focus_node] + 1) }
+        // The sidebar variant stacks its titles vertically, so it uses Up/Down.
+        muts back_key = 1004
+        muts forward_key = 1003
+        if (n_flag[focus_node] == 3) {
+            back_key = 1001
+            forward_key = 1002
+        }
+        if (p_code == back_key) { switch_tab(focus_node, n_a[focus_node] - 1) }
+        if (p_code == forward_key) { switch_tab(focus_node, n_a[focus_node] + 1) }
         if (p_code == 1005) { switch_tab(focus_node, 0) }
         if (p_code == 1006) { switch_tab(focus_node, n_item_count[focus_node] - 1) }
+        ret
+    }
+    if (kind_name == "markdown") {
+        lt step_page = n_h[focus_node] - 1
+        if (p_code == 1001 || p_code == 107) { scroll_view(focus_node, n_a[focus_node] - 1) }
+        if (p_code == 1002 || p_code == 106) { scroll_view(focus_node, n_a[focus_node] + 1) }
+        if (p_code == 1008 || p_code == 98) { scroll_view(focus_node, n_a[focus_node] - step_page) }
+        if (p_code == 1009 || p_code == 32) { scroll_view(focus_node, n_a[focus_node] + step_page) }
+        if (p_code == 1005) { scroll_view(focus_node, 0) }
+        if (p_code == 1006) { scroll_view(focus_node, n_item_count[focus_node]) }
         ret
     }
 }
@@ -1421,6 +1708,11 @@ pub fn handle_mouse(p_button: int, p_x: int, p_y: int, p_kind: string) {
             if (p_button == 64) { move_selection(scroller, n_a[scroller] - 1) }
             else { move_selection(scroller, n_a[scroller] + 1) }
         }
+        lt reader = kind_ancestor(hit, "markdown")
+        if (reader >= 0) {
+            if (p_button == 64) { scroll_view(reader, n_a[reader] - 3) }
+            else { scroll_view(reader, n_a[reader] + 3) }
+        }
         ret
     }
     if (p_kind != "press" || p_button != 0) { ret }
@@ -1439,7 +1731,12 @@ pub fn handle_mouse(p_button: int, p_x: int, p_y: int, p_kind: string) {
         }
     }
     if (kind_name == "tabs") {
-        if (p_y == n_y[target]) {
+        if (n_flag[target] == 3) {
+            lt row_index = p_y - n_y[target]
+            if (p_x < n_x[target] + sidebar_width(target, n_w[target]) && row_index < n_item_count[target]) {
+                switch_tab(target, row_index)
+            }
+        } else if (p_y == n_y[target]) {
             lt which = tab_at_column(target, p_x - n_x[target])
             if (which >= 0) { switch_tab(target, which) }
         }
@@ -1456,6 +1753,10 @@ pub fn set_text(p_id: string, p_text: string) {
     if (n_text[target] == p_text) { ret }
     n_text[target] = p_text
     if (n_kind[target] == "input") { n_a[target] = p_text.len() }
+    if (n_kind[target] == "markdown") {
+        n_a[target] = 0
+        n_flag[target] = n_flag[target] + 1
+    }
     dirty = true
 }
 
@@ -1506,6 +1807,16 @@ pub fn set_items(p_id: string, p_items: array) {
     n_wrap_count[target] = n_wrap_count[target] + 1
     if (n_a[target] >= p_items.len()) { n_a[target] = p_items.len() - 1 }
     if (n_a[target] < 0) { n_a[target] = 0 }
+    dirty = true
+}
+
+// Replaces one item of a list (or one tab title), e.g. to show a badge: "Issues (12)".
+pub fn set_item(p_id: string, p_index: int, p_text: string) {
+    lt target = find(p_id)
+    if (target < 0) { ret }
+    if (p_index < 0 || p_index >= n_item_count[target]) { ret }
+    item_pool[n_item_start[target] + p_index] = p_text
+    n_wrap_count[target] = n_wrap_count[target] + 1
     dirty = true
 }
 
@@ -1566,9 +1877,54 @@ pub fn invalidate() {
 
 pub fn request_redraw() { dirty = true }
 
+// Smallest terminal the interface is laid out for; below it a message is shown instead.
+pub fn set_minimum_size(p_width: int, p_height: int) {
+    minimum_w = p_width
+    minimum_h = p_height
+    dirty = true
+}
+
+// A widget inside a tabs page that is not shown cannot keep the focus.
+fn is_visible(p_node: int): bool {
+    muts walker = p_node
+    while (n_parent[walker] >= 0) {
+        lt up = n_parent[walker]
+        muts position = 0
+        muts c = n_first[up]
+        while (c >= 0 && c != walker) {
+            position = position + 1
+            c = n_next[c]
+        }
+        if (!is_shown_child(up, position)) { ret false }
+        walker = up
+    }
+    ret true
+}
+
+fn fix_focus() {
+    if (focus_node >= 0 && !is_visible(focus_node)) {
+        lt owner = kind_ancestor(focus_node, "tabs")
+        if (owner >= 0 && is_visible(owner)) { focus_node = owner } else { focus_first() }
+    }
+}
+
 // Returns the escape sequences that bring the terminal up to date ("" when nothing changed).
 pub fn render(p_width: int, p_height: int): string {
     if (root_node < 0) { ret "" }
+    if (p_width < minimum_w || p_height < minimum_h) {
+        if (was_too_small && p_width == screen_w && p_height == screen_h && !force_clear) { ret "" }
+        was_too_small = true
+        screen_w = p_width
+        screen_h = p_height
+        force_clear = false
+        lt notice = "Terminal trop petit (" + num(p_width) + "x" + num(p_height) + "), minimum " + num(minimum_w) + "x" + num(minimum_h)
+        lt shown = screen::fit_text(notice, p_width)
+        ret "\033[2J" + goto(0, 0) + shown[0]
+    }
+    if (was_too_small) {
+        was_too_small = false
+        force_clear = true
+    }
     muts prefix = ""
     if (p_width != screen_w || p_height != screen_h || force_clear) {
         screen_w = p_width
@@ -1579,6 +1935,7 @@ pub fn render(p_width: int, p_height: int): string {
         dirty = true
     }
     if (!dirty) { ret "" }
+    fix_focus()
     layout(p_width, p_height)
     dirty = false
     lt body = paint_node(root_node)

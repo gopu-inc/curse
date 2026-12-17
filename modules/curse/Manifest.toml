@@ -1,7 +1,7 @@
 # Goscript package manifest
 [metadata]
 name = "curse"
-version = "0.2.0"
+version = "0.3.0"
 release = "r0"
 arch = "x86_64"
 description = "Goscript package for render terminal user"

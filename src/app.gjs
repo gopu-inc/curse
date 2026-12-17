@@ -1,10 +1,14 @@
-import .terminal as terminal
-import .event as events
-import .widget as widgets
-import .ui as ui
+import .core.terminal as terminal
+import .core.event as events
+import .legacy.widget as widgets
+import .ui.engine as engine
+
+// Draws pending changes right now. Use it before a slow blocking call (an HTTP request)
+// so "Loading…" is visible while the program waits.
+pub fn redraw_now(): bool { ret present() }
 
 fn present(): bool {
-    lt frame = ui::render(terminal::width(), terminal::height())
+    lt frame = engine::render(terminal::width(), terminal::height())
     if (frame == "") { ret true }
     ret terminal::write_frame(frame)
 }
@@ -22,7 +26,17 @@ pub fn run_at(p_root: array, p_on_event, p_fps: int) {
     if (target_fps > 240) { target_fps = 240 }
     muts frame_interval = 1000 / target_fps
     if (frame_interval < 4) { frame_interval = 4 }
-    ui::load(p_root)
+    engine::load(p_root)
+    lt found = engine::problems()
+    if (found.len() > 0) {
+        muts report = "curse: invalid interface:"
+        muts k = 0
+        while (k < found.len()) {
+            report = report + " " + found[k] + ";"
+            k = k + 1
+        }
+        throw report
+    }
     if (!terminal::start()) {
         print("curse: interactive input requires a terminal")
         ret false
@@ -30,7 +44,7 @@ pub fn run_at(p_root: array, p_on_event, p_fps: int) {
     try {
         terminal::enable_mouse()
         terminal::cursor_visible(false)
-        ui::invalidate()
+        engine::invalidate()
         // "start" is sent once, right after the interface is loaded: set the initial
         // focus, fill lists and so on from there.
         muts running = p_on_event(["start", 0, terminal::width(), terminal::height(), ""], p_root)
@@ -48,12 +62,12 @@ pub fn run_at(p_root: array, p_on_event, p_fps: int) {
             } else if (incoming[0] == "closed") {
                 running = false
             } else {
-                if (incoming[0] == "key") { ui::handle_key(incoming[1], incoming[4]) }
-                if (incoming[0] == "mouse") { ui::handle_mouse(incoming[1], incoming[2], incoming[3], incoming[4]) }
-                if (incoming[0] == "resize") { ui::invalidate() }
+                if (incoming[0] == "key") { engine::handle_key(incoming[1], incoming[4]) }
+                if (incoming[0] == "mouse") { engine::handle_mouse(incoming[1], incoming[2], incoming[3], incoming[4]) }
+                if (incoming[0] == "resize") { engine::invalidate() }
                 running = p_on_event(incoming, p_root)
-                while (running && ui::has_event()) {
-                    running = p_on_event(ui::next_event(), p_root)
+                while (running && engine::has_event()) {
+                    running = p_on_event(engine::next_event(), p_root)
                 }
                 lt after_event = terminal::now_ms()
                 muts frame_elapsed = after_event - last_frame

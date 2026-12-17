@@ -17,6 +17,7 @@ golem: sync
 test: sync
 	$(TEST_ENV) $(GD) tests/foundation.gjs
 	$(TEST_ENV) $(GD) tests/ui.gjs
+	$(TEST_ENV) $(GD) tests/content.gjs
 	cd .. && $(TEST_ENV) $(GD) curse/tests/package.gjs
 
 # End-to-end run of the Studio app in a pseudo-terminal (needs `pip install pyte`).

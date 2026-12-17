@@ -1,5 +1,5 @@
 import .screen as screen
-import .terminal as terminal
+import ..core.terminal as terminal
 
 lt PRINTABLE_ASCII = " !\"#$%&'()*+,-./0123456789:;<=>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ[\\]^_`abcdefghijklmnopqrstuvwxyz{|}~"
 fn number(value: int): string { ret "" + value }

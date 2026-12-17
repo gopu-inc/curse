@@ -19,12 +19,14 @@ GD = os.path.join(GOSCRIPT, "build", "bin", "gd")
 COLS, ROWS = 100, 30
 
 
-def session(keys):
+def session(keys, script=None):
     env = dict(os.environ, TERM="xterm-256color", LANG="C.UTF-8", LC_ALL="C.UTF-8",
                COLUMNS=str(COLS), LINES=str(ROWS), GOSCRIPT_SHARE_DIR=os.path.join(GOSCRIPT, "lib"))
     pid, fd = pty.fork()
     if pid == 0:
         os.chdir(os.path.dirname(CURSE))
+        if script:
+            os.execvpe(GD, [GD, os.path.join(os.path.basename(CURSE), script)], env)
         os.execvpe(GD, [GD, "-c", os.path.basename(CURSE)], env)
     fcntl.ioctl(fd, termios.TIOCSWINSZ, struct.pack("HHHH", ROWS, COLS, 0, 0))
     screen = pyte.Screen(COLS, ROWS)
@@ -81,4 +83,16 @@ check("list shows the initial tasks", "Découvrir Curse" in shots["start"])
 check("typing + Enter adds a UTF-8 task", "Écrire des tests" in shots["added"])
 check("activating a row toggles it", "[x] " in shots["toggled"])
 check("mouse click switches the tab", "Terminées" in shots["stats"])
+
+# Tabs, Markdown, colours and the wizard (offline example).
+tour = session([
+    ("markdown", "\x1b[C"),
+    ("scrolled", "\t\x1b[6~"),
+    ("assistant", "\x1b[Z\x1b[C\x1b[C"),
+    ("typed", "\t\tZoé\t\t\r\r\r"),
+], script="examples/onglets.gjs")
+check("onglets: five tab looks on the first page", "[Un]" in tour["start"] and "1 Compte" in tour["start"] and "▌ Fichiers" in tour["start"])
+check("markdown: widget shows the document", "Markdown dans Curse" in tour["markdown"] and "☑ tâche faite" in tour["markdown"])
+check("markdown: PageDown scrolls the view", "Markdown dans Curse" not in tour["scrolled"])
+check("wizard: reaches the last step with the typed name", "Projet « Zoé » créé." in tour["typed"] and "Terminer" in tour["typed"])
 sys.exit(1 if failed else 0)

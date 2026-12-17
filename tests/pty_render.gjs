@@ -1,5 +1,5 @@
-import .screen as screen
-import .terminal as terminal
+import .src.legacy.screen as screen
+import .src.core.terminal as terminal
 terminal::start()
 println("SIZE " + ("" + terminal::width()) + " " + ("" + terminal::height()))
 lt frame = screen::create(80, 24)

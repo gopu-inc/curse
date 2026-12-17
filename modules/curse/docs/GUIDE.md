@@ -298,6 +298,82 @@ Les mêmes fonctions sont disponibles en raccourcis `curse::terminal_width()`,
 `curse::terminal_flush()`, `curse::terminal_truecolor()`,
 `curse::terminal_color256()` et `curse::terminal_unicode()`.
 
+## Markdown
+
+`curse::markdown(texte)` affiche du Markdown dans une zone défilante (↑↓, PgUp/PgDn,
+Home/End, `j`/`k`, molette ; focusable). Pris en charge : titres `#`, paragraphes
+avec retour à la ligne, `**gras**`, `*italique*`, `~~barré~~`, `` `code` ``, liens et images
+(affichés comme texte), citations `>`, listes `-` `*` `1.` imbriquées et cases `[x]`,
+blocs ``` de code, règles `---`, tableaux, balises HTML ignorées. Les couleurs suivent le
+thème. `curse::set_text(id, nouveau_texte)` remplace le document.
+
+```goscript
+lt root = curse::box("README", curse::id(curse::markdown("# Titre\n\nUn **texte**."), "doc"))
+```
+
+Le moteur est aussi utilisable seul : `curse::markdown_engine::render(texte, largeur)`
+renvoie les lignes stylées.
+
+## Onglets : `curse::onglet`
+
+| Appel | Aspect |
+|---|---|
+| `onglet::haut(titres, pages)` | titres soulignés, séparés par `│` |
+| `onglet::boite(titres, pages)` | titre actif entre `[crochets]` |
+| `onglet::pilules(titres, pages)` | titre actif sur fond d’accent |
+| `onglet::lateral(titres, pages)` | titres dans une barre latérale (↑↓) |
+| `onglet::etapes(titres, pages)` | étapes numérotées `1 › 2 › 3` |
+| `onglet::assistant(id, titres, pages)` | étapes + boutons Précédent / Suivant |
+
+Aides : `actif(id)`, `choisir(id, i)`, `titre(id, i, texte)`, `badge(id, i, base, n)`
+(« Issues (12) »). Pour l’assistant, appelez dans `on_event` :
+`if (curse::onglet::suivre(event, "wiz")) { curse::onglet::rafraichir("wiz") }` puis
+`if (curse::onglet::termine(event, "wiz")) { ... }` (vrai une fois, après « Terminer »).
+Tous les onglets envoient `["change", index, 0, 0, id]` et se pilotent au clavier et à la souris.
+
+## Applications connectées : `curse::http`, `curse::json`, `curse::github`
+
+- `http::get(url)`, `post`, `put`, `patch`, `delete`, `post_json`, `get_json(url)` (récupère et
+  analyse du JSON), `set_bearer(token)`, `encode(texte)` (pourcentage UTF-8), `ok()`, `error()`.
+  C’est la même couche que `httplib` (les fonctions `gs_http_*` du runtime, qui lancent `curl`),
+  sans dépendance de paquet. Les appels **bloquent** : écrivez « Chargement… » puis appelez
+  `curse::redraw_now()` avant la requête. Le runtime renvoie `""` en cas d’échec et ne donne pas
+  le code HTTP.
+- `json::parse(texte)` charge un document (un seul à la fois) ; `get("a.b.0.c")`, `get_int`,
+  `get_bool`, `get_or`, `has`, `count`, `keys`, `type_of`, `values("items", "name")`
+  (un champ de chaque élément d’un tableau), `quote(texte)`. Prévoyez ~12 ms par Ko analysé.
+- `github::search_repos(q)`, `issues(repo, etat)`, `pulls(repo, etat)`, `commits(repo)`,
+  `summary(repo)`, `readme(repo)` remplissent les tableaux `titles()`, `details()`, `urls()`.
+  Définissez `GITHUB_TOKEN` (limite anonyme : 60 requêtes/h ; dépôts privés) ou
+  `github::set_token(...)`. Ne mettez jamais un token dans un fichier du dépôt.
+
+`examples/ghcurse.gjs` est un client GitHub complet : recherche, README rendu en Markdown,
+tickets, pull requests, commits, onglets latéraux.
+
+## Couleurs
+
+Une couleur est un entier : `-1` défaut, `0..255` palette, `rgb(r,g,b)` 24 bits (repli auto
+sur 256 couleurs si `palette::set_truecolor(false)`). Outils : `hex("#ff8800")`,
+`color("orange")` (noms : black red green yellow blue magenta cyan white gray orange amber
+pink purple teal lime gold navy brown, ou un hexadécimal), `mix(a, b, pourcent)`, `lighten`,
+`darken`, `contrast(fond)` (noir ou blanc lisible). `gradient(progress(80), vert, rouge)`
+dégrade une barre. Thèmes : `dark light mono ocean terminal dracula nord gruvbox solarized
+github` ; `define_theme(nom, accent, sur_accent, discret, bordure, succès, alerte, danger,
+texte)` en ajoute ; `theme_names()` les liste ; `use_theme(nom)` change l’aspect en direct.
+
+## Classification et stabilité
+
+Chaque widget a une classe (`curse::widget_class(kind)`, `curse::widget_kinds(classe)`) :
+`container` (column row box pad tabs), `control` (button input checkbox list markdown) et
+`display` (label paragraph progress separator spacer). Voir [ARCHITECTURE.md](ARCHITECTURE.md).
+
+Garde-fous : `run` refuse une interface invalide (type inconnu, identifiant en double ;
+`curse::problems()` les liste) avant de toucher au terminal ; sous 20×5 cellules un message
+remplace l’interface (`set_minimum_size(l, h)`) ; un widget masqué par un changement d’onglet
+perd le focus proprement ; les identifiants inconnus sont ignorés ; le terminal (souris,
+curseur, écran alternatif) est toujours restauré, même sur erreur ; la mémoire des listes est
+compactée automatiquement.
+
 ## Limites connues
 
 - Les modificateurs (Ctrl/Alt/Maj) des flèches ne sont pas distingués ; les

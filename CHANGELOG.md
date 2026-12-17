@@ -1,5 +1,33 @@
 # Changelog
 
+## 0.3.0
+
+### Added
+- **Markdown**: `curse::markdown(text)` widget (scrollable, themed) and
+  `curse::markdown_engine::render`.
+- **Connected apps**: `curse::http` (GET/POST/PUT/PATCH/DELETE, JSON helpers, URL encoding,
+  bearer token), `curse::json` (parser written in Goscript with path queries),
+  `curse::github` (search, issues, pull requests, commits, summary, README) and
+  `curse::redraw_now()` for blocking calls. New example `examples/ghcurse.gjs`.
+- **`curse::onglet`**: tab looks `haut`, `boite`, `pilules`, `lateral` (sidebar), `etapes`,
+  a wizard (`assistant`, `suivre`, `rafraichir`, `termine`), `badge` and `titre`.
+- **Colours**: `hex`, `color` (names), `mix`, `lighten`, `darken`, `contrast`, gradient
+  progress bars, five more themes (dracula, nord, gruvbox, solarized, github) and
+  `define_theme`.
+- **Stability**: widget classes (`widget_class`, `widget_kinds`), validation at load
+  (`problems`, `run` refuses invalid trees), minimum terminal size message, focus repair when a
+  tab page is hidden, item-pool compaction, `set_item`.
+
+### Changed
+- Sources are organised in `src/core`, `src/ui`, `src/net` and `src/legacy`
+  (see docs/ARCHITECTURE.md). The public API is unchanged; internal import paths moved.
+- A `box` or `pad` with one child, and every tab page, now fill their area.
+- Programmatic tab changes (`set_selected`) no longer move the focus.
+- Curse Studio uses the Markdown widget and all themes.
+
+### Fixed
+- `gs_string_lower` needs its second argument (0) in the runtime; wrappers now pass it.
+
 ## 0.2.0
 
 ### Fixed

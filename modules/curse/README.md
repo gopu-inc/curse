@@ -50,6 +50,8 @@ to build the tree are not the live widgets. See [docs/GUIDE.md](docs/GUIDE.md).
 - Layout: rows and columns with `fixed` and `flex` sizes.
 - Input: keyboard, mouse (click, wheel), Shift+Tab, F-keys, resize.
 - Styles: attributes, 24-bit colour with 256-colour fallback, five themes.
+- Markdown viewer widget, tab looks (`curse::onglet`: top, boxed, pills, sidebar, steps, wizard).
+- HTTP, JSON and GitHub clients (`curse::http`, `curse::json`, `curse::github`) — see `examples/ghcurse.gjs`.
 - Incremental painting: an unchanged frame writes nothing.
 - `main.gjs` is **Curse Studio**, a task manager showing all of it: run `gd -c curse`
   from the directory containing `curse/`, or install with `sudo golem install --local .`
@@ -70,7 +72,7 @@ make test-pty   # runs Curse Studio in a pseudo-terminal (pip install pyte)
 make sync       # refresh modules/curse, the vendored copy `import curse` resolves to
 ```
 
-Package layout: `src/ui.gjs` (engine), `src/style.gjs`, `src/event.gjs`, `src/terminal.gjs`,
-`src/app.gjs` (loop), plus the older `src/widget.gjs` / `src/screen.gjs` cell-buffer API.
+Package layout (details in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)): `src/core` (terminal, events, styles),
+`src/ui` (engine, markdown, onglet), `src/net` (http, json, github), `src/legacy` (older cell-buffer API), `src/app.gjs`.
 Notes on what is fast and slow in Goscript: [docs/PERFORMANCE.md](docs/PERFORMANCE.md).
 Changes: [CHANGELOG.md](CHANGELOG.md).

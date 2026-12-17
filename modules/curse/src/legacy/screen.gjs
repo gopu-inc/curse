@@ -1,5 +1,6 @@
-import .terminal as terminal
-import .style as style
+import ..core.terminal as terminal
+import ..core.style as style
+import ..core.text as text_core
 
 fn number(value: int): string { ret "" + value }
 
@@ -161,33 +162,7 @@ pub fn put_text(buffer: array, x: int, y: int, text: string, max_width: int, for
     }
 }
 
-pub fn fit_text(text: string, max_width: int): array {
-    if (max_width <= 0) { ret ["", 0] }
-    muts output = ""
-    muts column = 0
-    muts byte_offset = 0
-    muts join_next = false
-    lt byte_count = text.len()
-    while (byte_offset < byte_count) {
-        lt glyph_length = terminal::utf8_length(text, byte_offset)
-        if (glyph_length < 1) { break }
-        lt glyph = gs_string_slice(text, number(byte_offset + 1), number(byte_offset + glyph_length))
-        lt glyph_width = terminal::cell_width(text, byte_offset)
-        if (glyph_width == 0) {
-            output = output + glyph
-            if (glyph == "‍") { join_next = true }
-        } else if (join_next) {
-            output = output + glyph
-            join_next = false
-        } else {
-            if (column + glyph_width > max_width) { break }
-            output = output + glyph
-            column = column + glyph_width
-        }
-        byte_offset = byte_offset + glyph_length
-    }
-    ret [output, column]
-}
+pub fn fit_text(text: string, max_width: int): array { ret text_core::fit_text(text, max_width) }
 
 fn diff_cell(buffer: array, index: int, active_style: array): string {
     if (buffer[2][index] == buffer[7][index] &&
